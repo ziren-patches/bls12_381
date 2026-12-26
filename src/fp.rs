@@ -409,13 +409,14 @@ impl Fp {
 
                     CtOption::new(Fp::zero(), Choice::from(0u8))
                 }
-                _ => {
+                1 => {
                     let root = Fp::from_bytes(&byte_vec).unwrap();
 
                     assert!(root * root == *self);
 
                     CtOption::new(root, Choice::from(1u8))
                 }
+                _ => panic!("Invalid hint: status of Fp sqrt"),
             }
         }
 

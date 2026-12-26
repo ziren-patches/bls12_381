@@ -550,16 +550,8 @@ impl Scalar {
                 });
                 hint_slice(&buf);
             }
-            let byte_vec = read_vec();
-
-            // Safety:
-            //
-            // - The byte_vec is guaranteed to be 32 bytes long because we just pushed it,
-            // and the executor always pushes to the front of the input buffer.
-            //
-            // `from_scalar` just clones the bytes before byte_vec is dropped.
-            let bytes = unsafe { &*(byte_vec.as_ptr() as *const [u8; 32]) };
-            let inv = Scalar::from_bytes(bytes).unwrap();
+            let hint: [u8; 32] = read_vec().try_into().expect("Invalid hint: length of Scalar invert");
+            let inv = Scalar::from_bytes(&hint).unwrap();
 
             assert!(self * &inv == Scalar::one(), "Invalid hint: Scalar invert");
             return CtOption::new(inv, Choice::from(1u8));

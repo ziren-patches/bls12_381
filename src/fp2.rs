@@ -564,28 +564,26 @@ impl Fp2 {
                 hint_slice(&buf);
             }
 
-            let byte_vec = read_vec();
-            let status = byte_vec[96];
+            let hint: [u8; 97] = read_vec().try_into().expect("Invalid hint: length of Fp2 sqrt");
+            let bytes: &[u8; 96] = hint[..96].try_into().unwrap();
 
-            // Safety:
-            // - the length of the byte_vec is guaranteed to be 97, since we just pushed it.
-            // - the executor pushes to the front.
-            // - the ref is only cloned from before byte_vec is dropped.
-            let bytes = unsafe { &*(byte_vec.as_ptr() as *const [u8; 96]) };
-
-            match status {
+            match hint[96] {
                 0 => {
-                    let root = Fp2::from_bytes(&bytes[0..96].try_into().unwrap()).unwrap();
+                    let root = Fp2::from_bytes(bytes).unwrap();
                     let has_root = self * nqr;
 
                     assert_eq!(root * root, has_root);
 
                     CtOption::new(Self::zero(), Choice::from(0u8))
                 }
-                _ => {
-                    let root = Fp2::from_bytes(&bytes[0..96].try_into().unwrap()).unwrap();
-                    CtOption::new(root, (root * root).ct_eq(self))
+                1 => {
+                    let root = Fp2::from_bytes(bytes).unwrap();
+
+                    assert_eq!(root * root, *self, "Invalid hint: Fp2 sqrt");
+
+                    CtOption::new(root, Choice::from(1u8))
                 }
+                _ => panic!("Invalid hint: status of Fp2 sqrt"),
             }
         }
 
@@ -622,6 +620,10 @@ impl Fp2 {
             })
     }
 
+    /// The inverse, or none for zero.
+    ///
+    /// On the zkVM the inverse is a hint.  A wrong one halts: it must not come out as none, for
+    /// the conversion of a projective point takes that for the point at infinity.
     pub fn invert(&self) -> CtOption<Self> {
         if self.is_zero().into() {
             return CtOption::new(Fp2::zero(), Choice::from(0u8));
@@ -640,16 +642,12 @@ impl Fp2 {
                 }
             }
 
-            let byte_vec = read_vec();
+            let hint: [u8; 96] = read_vec().try_into().expect("Invalid hint: length of Fp2 invert");
+            let inv = Fp2::from_bytes(&hint).unwrap();
 
-            // Safety:
-            // - the length of the byte_vec is guaranteed to be 48, since we just pushed it.
-            // - the executor pushes to the front.
-            // - the ref is only cloned from before byte_vec is dropped.
-            let bytes = unsafe { &*(byte_vec.as_ptr() as *const [u8; 96]) };
-            let inv = Fp2::from_bytes(bytes).unwrap();
+            assert_eq!(self * inv, Fp2::one(), "Invalid hint: Fp2 invert");
 
-            CtOption::new(inv, (self * inv).ct_eq(&Fp2::one()))
+            CtOption::new(inv, Choice::from(1u8))
         }
 
         #[cfg(not(target_os = "zkvm"))]
